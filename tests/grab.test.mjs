@@ -32,10 +32,42 @@ function loadGrabFunction(file, fetchImpl) {
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
-  return context.grabNotebookResponse;
+  const grab = context.grabNotebookResponse;
+  grab.isTrustedGrabSender = context.isTrustedGrabSender;
+  return grab;
 }
 
 for (const backgroundFile of ["background.js", "chrome/background.js"]) {
+  test(backgroundFile + ": accepts Grab only from the matching NotebookLM artifact page", () => {
+    const grab = loadGrabFunction(backgroundFile, async () => ({
+      ok: true, status: 200, text: async () => "unused"
+    }));
+    const sender = {
+      url: "https://notebook.google.com/notebook/11111111-1111-4111-8111-111111111111/artifact/22222222-2222-4222-8222-222222222222"
+    };
+    assert.equal(grab.isTrustedGrabSender(sender, validRequest), true);
+  });
+
+  test(backgroundFile + ": rejects Grab when sender page and captured artifact differ", () => {
+    const grab = loadGrabFunction(backgroundFile, async () => ({
+      ok: true, status: 200, text: async () => "unused"
+    }));
+    const sender = {
+      url: "https://notebook.google.com/notebook/33333333-3333-4333-8333-333333333333/artifact/44444444-4444-4444-8444-444444444444"
+    };
+    assert.equal(grab.isTrustedGrabSender(sender, validRequest), false);
+  });
+
+  test(backgroundFile + ": rejects Grab from a non-NotebookLM sender origin", () => {
+    const grab = loadGrabFunction(backgroundFile, async () => ({
+      ok: true, status: 200, text: async () => "unused"
+    }));
+    assert.equal(
+      grab.isTrustedGrabSender({ url: "https://evil.example/notebook/11111111-1111-4111-8111-111111111111/artifact/22222222-2222-4222-8222-222222222222" }, validRequest),
+      false
+    );
+  });
+
   test(backgroundFile + ": valid captured request is replayed with cookies and exact payload", async () => {
     let called = 0;
     let captured;
@@ -62,6 +94,7 @@ for (const backgroundFile of ["background.js", "chrome/background.js"]) {
     ["wrong path", { ...validRequest, url: validUrl.replace("batchexecute", "other") }],
     ["unexpected port", { ...validRequest, url: validUrl.replace("notebook.google.com", "notebook.google.com:444") }],
     ["wrong RPC", { ...validRequest, url: validUrl.replace("v9rmvd", "otherRpc") }],
+    ["mixed RPCs", { ...validRequest, url: validUrl.replace("rpcids=v9rmvd", "rpcids=v9rmvd%2CotherRpc") }],
     ["invalid source path", { ...validRequest, url: validUrl.replace("11111111-1111-4111-8111-111111111111", "not-a-notebook-id") }],
     ["wrong method", { ...validRequest, method: "GET" }],
     ["missing f.req", { ...validRequest, body: "at=csrf-token" }],
