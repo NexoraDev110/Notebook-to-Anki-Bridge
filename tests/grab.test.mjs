@@ -347,3 +347,36 @@ test("RPC parser preserves legacy passive extraction behavior for mixed records"
   assert.equal(result.cards.length, 1);
   assert.equal(result.invalidCardRecords, 1);
 });
+
+
+for (const parserFile of ["rpc-parser.js", "chrome/rpc-parser.js"]) {
+  test(parserFile + ": strict Grab parsing rejects malformed records", () => {
+    const context = {
+      window: {},
+      DOMParser: class {
+        parseFromString() {
+          return {
+            querySelector() {
+              return { dataset: { appData: JSON.stringify({ flashcards: [
+                { f: { flashcardContentBlock: [{ type: "text", content: "Question" }] },
+                  b: { flashcardContentBlock: [{ type: "text", content: "Answer" }] } },
+                { f: "", b: "" }
+              ] }) } };
+            }
+          };
+        }
+      },
+      Set, Object, Array, JSON, Number, String, RegExp, Error
+    };
+    vm.createContext(context);
+    vm.runInContext(fs.readFileSync(path.join(root, parserFile), "utf8"), context);
+    assert.throws(
+      () => context.window.HABRpcParser.parseResponse(
+        JSON.stringify("<html><div data-app-data></div></html>"),
+        "",
+        { strictRecords: true }
+      ),
+      /invalid flashcard record/
+    );
+  });
+}
