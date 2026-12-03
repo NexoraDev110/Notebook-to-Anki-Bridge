@@ -137,7 +137,7 @@
         continue;
       }
 
-      const key = front.text + "\\u0000" + back.text;
+      const key = front.text + "\u0000" + back.text;
       if (seen.has(key)) {
         duplicateCount++;
         continue;
