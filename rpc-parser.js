@@ -97,13 +97,15 @@
     // Recognizing that exact list also lets a valid empty dataset be
     // distinguished from a response that simply lacks card data.
     let recordsNode = null;
-    if (Array.isArray(cardsNode) && Array.isArray(cardsNode[5]) &&
+    if (Array.isArray(cardsNode) && cardsNode.length === 0) {
+      recordsNode = cardsNode;
+    } else if (Array.isArray(cardsNode) && Array.isArray(cardsNode[5]) &&
         cardsNode[5].length === 1 && Array.isArray(cardsNode[5][0])) {
       recordsNode = cardsNode[5][0];
     }
 
     let records;
-    if (recordsNode) {
+    if (recordsNode !== null) {
       records = recordsNode;
       sourceCardRecords = records.length;
     } else {
@@ -114,6 +116,9 @@
         }
       });
       sourceCardRecords = records.length;
+      if (!records.length) {
+        throw new Error("latestCompletion.cards has no recognized card-record list.");
+      }
     }
 
     for (const record of records) {
