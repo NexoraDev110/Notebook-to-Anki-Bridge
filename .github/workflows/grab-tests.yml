@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/grab-refresh
+      - feature/grab-refresh-v2
   pull_request:
     branches:
       - main
