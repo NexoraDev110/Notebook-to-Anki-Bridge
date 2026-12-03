@@ -5,6 +5,7 @@
 - Convert NotebookLM dollar-delimited LaTeX formulas to Anki MathJax delimiters during export.
 - Preserve LaTeX commands and ordinary text; support inline and display math.
 - Apply normalization to both Front and Back fields in both browser builds.
+- Filter Anki destination deck search results strictly; preserve the previous selection without showing non-matching decks.
 
 
 ## Firefox 0.3.4
