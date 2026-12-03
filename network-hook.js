@@ -4,7 +4,8 @@
   window.__NAB_RPC_HOOK__ = true;
 
   const TARGET = "/_/LabsTailwindUi/data/batchexecute";
-  const RPC_ID = "v9rmvd";
+  const PASSIVE_RPC_IDS = new Set(["v9rmvd", "ulBSjf", "Fxmvse"]);
+  const GRAB_RPC_IDS = new Set(["ulBSjf", "Fxmvse"]);
   const MAX_REQUEST_BODY = 2_000_000;
   const ALLOWED_HEADERS = new Set([
     "accept", "content-type", "x-goog-authuser", "x-same-domain", "x-user-agent"
@@ -14,10 +15,11 @@
     try {
       const url = new URL(String(value), location.href);
       if (url.origin !== location.origin || url.pathname !== TARGET) return null;
-      if (!(url.searchParams.get("rpcids") || "").split(",").includes(RPC_ID)) return null;
+      const rpcIds = url.searchParams.getAll("rpcids");
+      if (rpcIds.length !== 1 || !PASSIVE_RPC_IDS.has(rpcIds[0])) return null;
       const sourcePath = url.searchParams.get("source-path") || "";
       if (!/^\/notebook\/[a-f0-9-]{36}(?:\/artifact\/[a-f0-9-]{36})?$/i.test(sourcePath)) return null;
-      return RPC_ID;
+      return rpcIds[0];
     } catch (_) {
       return null;
     }
@@ -88,7 +90,9 @@
     // Clone the Request before the original fetch consumes its body. The original
     // request is never read, replaced, delayed, or otherwise mutated.
     const absoluteUrl = new URL(requestUrl, location.href).href;
-    const snapshotPromise = snapshotFetchRequest(input, args[1]).catch(() => null);
+    const snapshotPromise = GRAB_RPC_IDS.has(rpcId)
+      ? snapshotFetchRequest(input, args[1]).catch(() => null)
+      : Promise.resolve(null);
     return originalFetch.apply(this, args).then(response => {
       if (response && response.ok) {
         Promise.all([snapshotPromise, response.clone().text()])
@@ -136,6 +140,7 @@
         body: typeof normalized === "string" ? normalized : null
       };
       const usableRequestMeta = requestMeta &&
+        GRAB_RPC_IDS.has(target.rpcId) &&
         requestMeta.body !== null &&
         requestMeta.body.length <= MAX_REQUEST_BODY
         ? requestMeta
