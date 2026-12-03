@@ -182,7 +182,8 @@ const clean = value => String(value || "").replace(/\s+/g, " ").trim();
     deckPicker.append(deckLabel, deckSearch, deckRow, deckStatus);
 
     let allDecks = [];
-    function renderDeckOptions(preferredValue = deckSelect.value) {
+    let selectedDeckName = "";
+    function renderDeckOptions(preferredValue = selectedDeckName) {
       const query = clean(deckSearch.value).toLocaleLowerCase();
       const matches = allDecks.filter(name => name.toLocaleLowerCase().includes(query));
       deckSelect.replaceChildren();
@@ -198,13 +199,11 @@ const clean = value => String(value || "").replace(/\s+/g, " ").trim();
         deckSelect.appendChild(option);
       }
 
-      if (preferredValue && allDecks.includes(preferredValue) && !matches.includes(preferredValue)) {
-        const selectedOption = document.createElement("option");
-        selectedOption.value = preferredValue;
-        selectedOption.textContent = preferredValue + " (currently selected)";
-        deckSelect.appendChild(selectedOption);
+      // Keep the previous choice in memory, but never inject a non-matching
+      // deck into the filtered result list.
+      if (preferredValue && matches.includes(preferredValue)) {
+        deckSelect.value = preferredValue;
       }
-      if (preferredValue && allDecks.includes(preferredValue)) deckSelect.value = preferredValue;
       deckSelect.disabled = allDecks.length === 0;
       return matches.length;
     }
@@ -242,10 +241,9 @@ const clean = value => String(value || "").replace(/\s+/g, " ").trim();
         if (!response || !response.ok || !Array.isArray(response.decks)) {
           throw new Error(response?.error || "AnkiConnect returned an invalid deck list.");
         }
-        const previous = deckSelect.value;
         allDecks = response.decks;
         deckSearch.disabled = allDecks.length === 0;
-        renderDeckOptions(previous);
+        renderDeckOptions(selectedDeckName);
         deckStatus.textContent = response.decks.length
           ? response.decks.length + " existing deck(s) loaded. No deck will be created automatically."
           : "No decks were returned by AnkiConnect.";
@@ -292,12 +290,13 @@ const clean = value => String(value || "").replace(/\s+/g, " ").trim();
       }
     });
     deckSearch.addEventListener("input", () => {
-      const matchCount = renderDeckOptions(deckSelect.value);
+      const matchCount = renderDeckOptions(selectedDeckName);
       deckStatus.textContent = matchCount
         ? matchCount + " matching deck(s) shown."
         : "No matching decks. Try another search.";
     });
     deckSelect.addEventListener("change", () => {
+      selectedDeckName = deckSelect.value;
       if (deckSelect.value) {
         deckStatus.classList.remove("hab-error");
         deckStatus.removeAttribute("role");
