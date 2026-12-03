@@ -63,6 +63,22 @@ function normalizeMathForAnki(value) {
 
 
 let grabInFlight = false;
+const GRAB_RPC_IDS = new Set(["ulBSjf", "Fxmvse"]);
+const UUID_PATTERN = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/ig;
+
+function hasArtifactReference(body, sourcePath) {
+  if (typeof body !== "string" || body.length > 2_000_000) return false;
+  try {
+    const form = new URLSearchParams(body);
+    const payload = form.get("f.req") || "";
+    const ids = payload.match(UUID_PATTERN) || [];
+    if (!ids.length) return false;
+    const artifactMatch = sourcePath.match(/\\/artifact\\/([a-f0-9-]{36})$/i);
+    return !artifactMatch || ids.some(id => id.toLowerCase() === artifactMatch[1].toLowerCase());
+  } catch (_) {
+    return false;
+  }
+}
 
 function isTrustedGrabSender(sender, request) {
   try {
@@ -79,7 +95,9 @@ function isTrustedGrabSender(sender, request) {
     }
     const rpcIds = requestUrl.searchParams.getAll("rpcids");
     return requestUrl.searchParams.get("source-path") === pagePath &&
-      rpcIds.length === 1 && rpcIds[0] === "v9rmvd";
+      rpcIds.length === 1 && GRAB_RPC_IDS.has(rpcIds[0]) &&
+      request?.method === "POST" &&
+      hasArtifactReference(request.body, pagePath);
   } catch (_) {
     return false;
   }
@@ -99,7 +117,9 @@ async function grabNotebookResponse(request) {
       return fail("Grab blocked an untrusted NotebookLM URL.");
     }
     const rpcIds = url.searchParams.getAll("rpcids");
-    if (rpcIds.length !== 1 || rpcIds[0] !== "v9rmvd") return fail("The captured request must contain only the supported Flashcards RPC.");
+    if (rpcIds.length !== 1 || !GRAB_RPC_IDS.has(rpcIds[0])) {
+      return fail("The captured request must contain exactly one supported Flashcards RPC.");
+    }
     const sourcePath = url.searchParams.get("source-path") || "";
     if (!/^\/notebook\/[a-f0-9-]{36}(?:\/artifact\/[a-f0-9-]{36})?$/i.test(sourcePath)) {
       return fail("The captured NotebookLM source path is invalid.");
@@ -111,6 +131,9 @@ async function grabNotebookResponse(request) {
     const form = new URLSearchParams(request.body);
     if (!form.has("f.req") || !form.get("f.req")) {
       return fail("The captured request body does not contain the expected f.req payload.");
+    }
+    if (!hasArtifactReference(request.body, sourcePath)) {
+      return fail("The captured f.req payload does not reference the current flashcard artifact.");
     }
 
     const allowedHeaders = new Set([
