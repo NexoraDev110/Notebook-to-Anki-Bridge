@@ -121,13 +121,21 @@
       }
     }
 
-    for (const record of records) {
-      if (directValue(record, "card") === undefined) {
+    for (const recordWrapper of records) {
+      rawCardRecords++;
+      let recordNode = null;
+      walk(recordWrapper, node => {
+        if (!recordNode && Array.isArray(node) &&
+            directValue(node, "card") !== undefined) {
+          recordNode = node;
+        }
+      });
+      if (!recordNode) {
         invalidCount++;
         continue;
       }
-      rawCardRecords++;
-      const cardNode = directValue(record, "card");
+
+      const cardNode = directValue(recordNode, "card");
       const frontNode = deepValue(cardNode, "f");
       const backNode = deepValue(cardNode, "b");
       if (frontNode === undefined || backNode === undefined) {
@@ -152,7 +160,7 @@
         front: front.text,
         back: back.text,
         images: [...front.images, ...back.images],
-        status: firstString(directValue(record, "userStatus")) || ""
+        status: firstString(directValue(recordNode, "userStatus")) || ""
       });
     }
 
