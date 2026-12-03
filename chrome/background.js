@@ -14,7 +14,7 @@ function normalizeMathForAnki(value) {
   };
 
   const looksLikeMath = expression =>
-    /\\\\|[=<>^_{}+*/]/.test(expression) ||
+    /\\|[=<>^_{}+*/]/.test(expression) ||
     /^[A-Za-z](?:_[A-Za-z0-9]+)?$/.test(expression.trim());
 
   while (index < input.length) {
