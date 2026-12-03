@@ -249,10 +249,10 @@ function makeLatestCompletionResponse(rpcId, count, invalidIndex = -1) {
     const front = makeSide("Question " + index);
     const back = makeSide("Answer " + index);
     if (index === invalidIndex) back[0][1][0][1][1][2] = "";
-    return [
+    return [null, null, null, null, [[
       ["card", [["f", front], ["b", back]]],
       ["userStatus", [null, null, "acquired"]]
-    ];
+    ]]];
   });
   const order = Array.from({ length: count }, (_, index) => [null, index]);
   const completion = [
