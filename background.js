@@ -1,5 +1,67 @@
 "use strict";
 
+// Convert NotebookLM's dollar-delimited LaTeX into Anki's MathJax delimiters.
+// Anki supports \( ... \) for inline math and \[ ... \] for display math.
+function normalizeMathForAnki(value) {
+  const input = String(value || "");
+  let output = "";
+  let index = 0;
+
+  const isEscaped = (text, position) => {
+    let slashes = 0;
+    for (let i = position - 1; i >= 0 && text[i] === "\\"; i--) slashes++;
+    return slashes % 2 === 1;
+  };
+
+  const looksLikeMath = expression =>
+    /\\|[=<>^_{}+*/]/.test(expression) ||
+    /^[A-Za-z](?:_[A-Za-z0-9]+)?$/.test(expression.trim());
+
+  while (index < input.length) {
+    if (input[index] !== "$" || isEscaped(input, index)) {
+      output += input[index++];
+      continue;
+    }
+
+    const display = input[index + 1] === "$";
+    const delimiterLength = display ? 2 : 1;
+    const contentStart = index + delimiterLength;
+    let closing = -1;
+
+    for (let cursor = contentStart; cursor < input.length; cursor++) {
+      if (input[cursor] !== "$" || isEscaped(input, cursor)) continue;
+      if (display) {
+        if (input[cursor + 1] === "$") {
+          closing = cursor;
+          break;
+        }
+      } else if (input[cursor + 1] !== "$") {
+        closing = cursor;
+        break;
+      }
+    }
+
+    if (closing < 0) {
+      output += input.slice(index, index + delimiterLength);
+      index += delimiterLength;
+      continue;
+    }
+
+    const expression = input.slice(contentStart, closing);
+    if (!expression.trim() || (!display && !looksLikeMath(expression))) {
+      output += input.slice(index, closing + delimiterLength);
+    } else {
+      output += display
+        ? "\\[" + expression + "\\]"
+        : "\\(" + expression + "\\)";
+    }
+    index = closing + delimiterLength;
+  }
+
+  return output;
+}
+
+
 let grabInFlight = false;
 
 async function grabNotebookResponse(request) {
@@ -129,8 +191,8 @@ browser.runtime.onMessage.addListener(async (message) => {
     const candidateIndexes = [];
     for (let i = 0; i < sourceNotes.length; i++) {
       const note = sourceNotes[i];
-      const front = String(note.front || "").trim();
-      const back = String(note.back || "").trim();
+      const front = normalizeMathForAnki(String(note.front || "").trim());
+      const back = normalizeMathForAnki(String(note.back || "").trim());
       if (!front || !back) {
         results[i].status = "invalid";
         continue;
