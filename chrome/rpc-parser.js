@@ -90,28 +90,50 @@
     const seen = new Set();
     let rawCardRecords = 0;
     let duplicateCount = 0;
+    let invalidCount = 0;
+
+    // Each latestCompletion entry wraps its actual Front/Back fields in a
+    // "card" property. Parse at that record boundary so nested fields are
+    // never counted as separate cards.
+    const records = [];
     walk(cardsNode, node => {
-      if (!Array.isArray(node)) return;
-      if (directValue(node, "card") !== undefined) rawCardRecords++;
-      const frontNode = directValue(node, "f");
-      const backNode = directValue(node, "b");
-      if (frontNode === undefined || backNode === undefined) return;
+      if (Array.isArray(node) && directValue(node, "card") !== undefined) {
+        records.push(node);
+      }
+    });
+
+    for (const record of records) {
+      rawCardRecords++;
+      const cardNode = directValue(record, "card");
+      const frontNode = deepValue(cardNode, "f");
+      const backNode = deepValue(cardNode, "b");
+      if (frontNode === undefined || backNode === undefined) {
+        invalidCount++;
+        continue;
+      }
+
       const front = collectBlocks(frontNode);
       const back = collectBlocks(backNode);
-      if (!front.text || !back.text) return;
-      const key = front.text + "\u0000" + back.text;
-      if (seen.has(key)) { duplicateCount++; return; }
+      if (!front.text || !back.text) {
+        invalidCount++;
+        continue;
+      }
+
+      const key = front.text + "\\u0000" + back.text;
+      if (seen.has(key)) {
+        duplicateCount++;
+        continue;
+      }
       seen.add(key);
       found.push({
-        // collectBlocks already preserves image placeholders in block order.
-        // Do not append them a second time.
         front: front.text,
         back: back.text,
         images: [...front.images, ...back.images],
-        status: firstString(directValue(node, "userStatus")) || ""
+        status: firstString(directValue(record, "userStatus")) || ""
       });
-    });
-    return { cards: found, rawCardRecords, duplicateCount };
+    }
+
+    return { cards: found, rawCardRecords, duplicateCount, invalidCount };
   }
 
   function collectOrderIndices(orderNode) {
@@ -307,7 +329,10 @@
 
     // v9rmvd echoes the artifact ID in its response envelope. Validate it
     // against source-path so a stale or unrelated artifact response is rejected.
-    if (expectedArtifactId && !containsExactString(decoded, expectedArtifactId)) {
+    // v9rmvd echoes the artifact ID. The legacy flashcard RPCs do not, so
+    // their artifact identity is validated against the captured request/page.
+    if (expectedArtifactId && options.rpcId === "v9rmvd" &&
+        !containsExactString(decoded, expectedArtifactId)) {
       throw new Error("Artifact ID in RPC response does not match the requested artifact.");
     }
 
@@ -328,23 +353,45 @@
 
     const allCards = [];
     let rawCardRecords = 0;
+    let sourceCardRecords = 0;
+    let invalidCardRecords = 0;
     let duplicateCount = 0;
+    let foundCardsArray = false;
     for (const completion of artifactFound) {
       const cardsNode = deepValue(completion, "cards");
       if (cardsNode === undefined) continue;
+      if (!Array.isArray(cardsNode)) {
+        throw new Error("latestCompletion.cards is not a valid array.");
+      }
+      foundCardsArray = true;
+      sourceCardRecords += cardsNode.length;
       const extracted = extractCardsArray(cardsNode);
       allCards.push(...extracted.cards);
       rawCardRecords += extracted.rawCardRecords;
+      invalidCardRecords += extracted.invalidCount;
       duplicateCount += extracted.duplicateCount;
     }
+    if (!foundCardsArray) {
+      throw new Error("latestCompletion does not contain a cards array.");
+    }
+    if (sourceCardRecords > 0 && rawCardRecords === 0) {
+      throw new Error("latestCompletion.cards contains records in an unrecognized format.");
+    }
+    if (sourceCardRecords > 0 && allCards.length === 0) {
+      throw new Error("latestCompletion.cards contains no complete Front/Back cards.");
+    }
+    if (options.strictRecords === true && invalidCardRecords > 0) {
+      throw new Error("latestCompletion contains " + invalidCardRecords +
+        " invalid card record(s); the dataset was rejected.");
+    }
+
     const unique = [];
     const keys = new Set();
     for (const card of allCards) {
-      const key = card.front + "\u0000" + card.back;
+      const key = card.front + "\\u0000" + card.back;
       if (!keys.has(key)) { keys.add(key); unique.push(card); }
       else duplicateCount++;
     }
-    if (!unique.length) throw new Error("No complete Front/Back cards found in latestCompletion.");
 
     const orderNode = deepValue(decoded, "lastShownOrder");
     const orderIndices = orderNode === undefined ? [] : collectOrderIndices(orderNode);
@@ -361,6 +408,7 @@
       cards: unique,
       total: unique.length,
       rawCardRecords,
+      invalidCardRecords,
       duplicateCount,
       orderIndexCount: orderIndices.length,
       orderIndexMin: orderIndices.length ? orderIndices[0] : null,
