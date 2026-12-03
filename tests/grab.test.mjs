@@ -263,7 +263,7 @@ function makeLatestCompletionResponse(rpcId, count, invalidIndex = -1) {
     ["latestCompletion", completion],
     ["lastShownOrder", [order]]
   ];
-  return ")]}'\\n" + JSON.stringify([["wrb.fr", rpcId, JSON.stringify(payload)]]);
+  return ")]}'\n" + JSON.stringify([["wrb.fr", rpcId, JSON.stringify(payload)]]);
 }
 
 function loadParser() {
