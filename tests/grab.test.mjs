@@ -304,6 +304,16 @@ test("RPC parser accepts a valid empty latestCompletion dataset", () => {
   assert.equal(result.rawCardRecords, 0);
 });
 
+test("RPC parser rejects an unrecognized empty-looking latestCompletion array", () => {
+  const parser = loadParser();
+  const payload = [["latestCompletion", [["cards", [null, null, null, null, null, ["not-a-record-list"]]]]]];
+  const raw = ")]}'\\n" + JSON.stringify([["wrb.fr", "Fxmvse", JSON.stringify(payload)]]);
+  assert.throws(
+    () => parser.parseResponse(raw, "", { rpcId: "Fxmvse", strictRecords: true }),
+    /no recognized card-record list/
+  );
+});
+
 test("RPC parser rejects malformed records in latestCompletion during Grab", () => {
   const parser = loadParser();
   assert.throws(
