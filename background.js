@@ -73,8 +73,8 @@ function isTrustedGrabSender(sender, request) {
     if (pageUrl.origin !== "https://notebook.google.com" || requestUrl.origin !== pageUrl.origin) {
       return false;
     }
-    const pagePath = pageUrl.pathname.replace(/\\/+$/, "");
-    if (!/^\\/notebook\\/[a-f0-9-]{36}(?:\\/artifact\\/[a-f0-9-]{36})?$/i.test(pagePath)) {
+    const pagePath = pageUrl.pathname.replace(/\/+$/, "");
+    if (!/^\/notebook\/[a-f0-9-]{36}(?:\/artifact\/[a-f0-9-]{36})?$/i.test(pagePath)) {
       return false;
     }
     const rpcIds = requestUrl.searchParams.getAll("rpcids");
