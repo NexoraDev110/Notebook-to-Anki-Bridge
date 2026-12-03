@@ -6,8 +6,11 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const validUrl = "https://notebook.google.com/_/LabsTailwindUi/data/batchexecute?rpcids=v9rmvd&source-path=%2Fnotebook%2F11111111-1111-4111-8111-111111111111%2Fartifact%2F22222222-2222-4222-8222-222222222222";
-const validBody = new URLSearchParams({ "f.req": "test-payload", at: "csrf-token" }).toString();
+const validUrl = "https://notebook.google.com/_/LabsTailwindUi/data/batchexecute?rpcids=Fxmvse&source-path=%2Fnotebook%2F11111111-1111-4111-8111-111111111111%2Fartifact%2F22222222-2222-4222-8222-222222222222";
+const validBody = new URLSearchParams({
+  "f.req": JSON.stringify(["22222222-2222-4222-8222-222222222222"]),
+  at: "csrf-token"
+}).toString();
 const validRequest = {
   url: validUrl,
   method: "POST",
@@ -98,6 +101,10 @@ for (const backgroundFile of ["background.js", "chrome/background.js"]) {
     ["invalid source path", { ...validRequest, url: validUrl.replace("11111111-1111-4111-8111-111111111111", "not-a-notebook-id") }],
     ["wrong method", { ...validRequest, method: "GET" }],
     ["missing f.req", { ...validRequest, body: "at=csrf-token" }],
+    ["f.req missing artifact reference", {
+      ...validRequest,
+      body: new URLSearchParams({ "f.req": "no-artifact-id" }).toString()
+    }],
     ["missing content type", { ...validRequest, headers: {} }],
     ["oversized body", { ...validRequest, body: "x".repeat(2_000_001) }]
   ];
@@ -233,6 +240,82 @@ test("RPC parser rejects malformed records even when other cards are valid", () 
   );
 });
 
+function makeLatestCompletionResponse(rpcId, count, invalidIndex = -1) {
+  const makeSide = text => [[
+    "flashcardContentBlock",
+    [[["type", [null, null, "text"]], ["content", [null, null, text]]]]
+  ]];
+  const cards = Array.from({ length: count }, (_, index) => {
+    const front = makeSide("Question " + index);
+    const back = makeSide("Answer " + index);
+    if (index === invalidIndex) back[0][1][0][1][1][2] = "";
+    return [
+      ["card", [["f", front], ["b", back]]],
+      ["userStatus", [null, null, "acquired"]]
+    ];
+  });
+  const order = Array.from({ length: count }, (_, index) => [null, index]);
+  const completion = [
+    ["completedAtMillis", [null, 123456789]],
+    ["cards", cards]
+  ];
+  const payload = [
+    ["latestCompletion", completion],
+    ["lastShownOrder", [order]]
+  ];
+  return ")]}'\\n" + JSON.stringify([["wrb.fr", rpcId, JSON.stringify(payload)]]);
+}
+
+function loadParser() {
+  const context = {
+    window: {}, Set, Object, Array, JSON, Number, String, RegExp, Error
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(root, "rpc-parser.js"), "utf8"), context);
+  return context.window.HABRpcParser;
+}
+
+for (const rpcId of ["ulBSjf", "Fxmvse"]) {
+  test("RPC parser extracts a complete 50-card latestCompletion from " + rpcId, () => {
+    const parser = loadParser();
+    const result = parser.parseResponse(
+      makeLatestCompletionResponse(rpcId, 50),
+      "",
+      { rpcId, strictRecords: true }
+    );
+    assert.equal(result.total, 50);
+    assert.equal(result.rawCardRecords, 50);
+    assert.equal(result.invalidCardRecords, 0);
+    assert.equal(result.orderIndexCount, 50);
+    assert.equal(result.cards[0].front, "Question 0");
+    assert.equal(result.cards[49].back, "Answer 49");
+  });
+}
+
+test("RPC parser accepts a valid empty latestCompletion dataset", () => {
+  const parser = loadParser();
+  const result = parser.parseResponse(
+    makeLatestCompletionResponse("Fxmvse", 0),
+    "",
+    { rpcId: "Fxmvse", strictRecords: true }
+  );
+  assert.equal(result.total, 0);
+  assert.deepEqual(Array.from(result.cards), []);
+  assert.equal(result.rawCardRecords, 0);
+});
+
+test("RPC parser rejects malformed records in latestCompletion during Grab", () => {
+  const parser = loadParser();
+  assert.throws(
+    () => parser.parseResponse(
+      makeLatestCompletionResponse("Fxmvse", 3, 1),
+      "",
+      { rpcId: "Fxmvse", strictRecords: true }
+    ),
+    /invalid card record/
+  );
+});
+
 function loadNetworkHook(file, messages) {
   const location = {
     href: "https://notebook.google.com/notebook/11111111-1111-4111-8111-111111111111",
@@ -272,6 +355,32 @@ function loadNetworkHook(file, messages) {
 }
 
 for (const hookFile of ["network-hook.js", "chrome/network-hook.js"]) {
+  test(hookFile + ": captures ulBSjf and keeps v9rmvd out of Grab replay metadata", async () => {
+    const messages = [];
+    const page = loadNetworkHook(hookFile, messages);
+    const ulUrl = validUrl.replace("Fxmvse", "ulBSjf");
+    await page.fetch(ulUrl, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: validBody
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].rpcId, "ulBSjf");
+    assert.equal(messages[0].requestMeta.url, ulUrl);
+
+    const artifactUrl = validUrl.replace("Fxmvse", "v9rmvd");
+    await page.fetch(artifactUrl, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: validBody
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(messages.length, 2);
+    assert.equal(messages[1].rpcId, "v9rmvd");
+    assert.equal(messages[1].requestMeta, null);
+  });
+
   test(hookFile + ": safely snapshots a Request body without consuming the original request", async () => {
     const messages = [];
     const page = loadNetworkHook(hookFile, messages);
