@@ -257,7 +257,7 @@ function makeLatestCompletionResponse(rpcId, count, invalidIndex = -1) {
   const order = Array.from({ length: count }, (_, index) => [null, index]);
   const completion = [
     ["completedAtMillis", [null, 123456789]],
-    ["cards", [null, null, null, null, null, [cards]]
+    ["cards", [null, null, null, null, null, [cards]]]
   ];
   const payload = [
     ["latestCompletion", completion],
