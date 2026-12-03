@@ -64,6 +64,27 @@ function normalizeMathForAnki(value) {
 
 let grabInFlight = false;
 
+function isTrustedGrabSender(sender, request) {
+  try {
+    const senderUrl = typeof sender?.url === "string" ? sender.url : sender?.tab?.url;
+    if (typeof senderUrl !== "string" || typeof request?.url !== "string") return false;
+    const pageUrl = new URL(senderUrl);
+    const requestUrl = new URL(request.url);
+    if (pageUrl.origin !== "https://notebook.google.com" || requestUrl.origin !== pageUrl.origin) {
+      return false;
+    }
+    const pagePath = pageUrl.pathname.replace(/\\/+$/, "");
+    if (!/^\\/notebook\\/[a-f0-9-]{36}(?:\\/artifact\\/[a-f0-9-]{36})?$/i.test(pagePath)) {
+      return false;
+    }
+    const rpcIds = requestUrl.searchParams.getAll("rpcids");
+    return requestUrl.searchParams.get("source-path") === pagePath &&
+      rpcIds.length === 1 && rpcIds[0] === "v9rmvd";
+  } catch (_) {
+    return false;
+  }
+}
+
 async function grabNotebookResponse(request) {
   const fail = message => ({ ok: false, error: message });
   if (grabInFlight) return fail("A NotebookLM Grab request is already in progress.");
@@ -77,8 +98,8 @@ async function grabNotebookResponse(request) {
         url.pathname !== "/_/LabsTailwindUi/data/batchexecute") {
       return fail("Grab blocked an untrusted NotebookLM URL.");
     }
-    const rpcIds = (url.searchParams.get("rpcids") || "").split(",");
-    if (!rpcIds.includes("v9rmvd")) return fail("The captured request is not the supported Flashcards RPC.");
+    const rpcIds = url.searchParams.getAll("rpcids");
+    if (rpcIds.length !== 1 || rpcIds[0] !== "v9rmvd") return fail("The captured request must contain only the supported Flashcards RPC.");
     const sourcePath = url.searchParams.get("source-path") || "";
     if (!/^\/notebook\/[a-f0-9-]{36}(?:\/artifact\/[a-f0-9-]{36})?$/i.test(sourcePath)) {
       return fail("The captured NotebookLM source path is invalid.");
@@ -129,7 +150,7 @@ async function grabNotebookResponse(request) {
   }
 }
 
-browser.runtime.onMessage.addListener(async (message) => {
+browser.runtime.onMessage.addListener(async (message, sender) => {
   if (!message) return undefined;
 
   async function request(action, params = {}) {
@@ -144,7 +165,12 @@ browser.runtime.onMessage.addListener(async (message) => {
     return data.result;
   }
 
-  if (message.type === "HAB_NLM_GRAB") return grabNotebookResponse(message.request);
+  if (message.type === "HAB_NLM_GRAB") {
+    if (!isTrustedGrabSender(sender, message.request)) {
+      return { ok: false, error: "Grab is only allowed for the current NotebookLM artifact page." };
+    }
+    return grabNotebookResponse(message.request);
+  }
 
   if (message.type === "HAB_ANKI_GET_DECKS") {
     try {
