@@ -3,6 +3,8 @@
 (() => {
   const VERSION = browser.runtime.getManifest().version;
   const PREFIX = "[Notebook to Anki Bridge]";
+  const PASSIVE_RPC_IDS = new Set(["v9rmvd", "ulBSjf", "Fxmvse"]);
+  const GRAB_RPC_IDS = new Set(["ulBSjf", "Fxmvse"]);
   console.info(PREFIX, "content script loaded", { version: VERSION, host: location.host });
 
   let cards = [];
@@ -67,15 +69,17 @@ const clean = value => String(value || "").replace(/\s+/g, " ").trim();
   function capture(raw, requestUrl, strictRecords = false) {
     try {
       const url = new URL(requestUrl, location.href);
+      const rpcIds = url.searchParams.getAll("rpcids");
       if (url.origin !== location.origin ||
           url.pathname !== "/_/LabsTailwindUi/data/batchexecute" ||
-          !(url.searchParams.get("rpcids") || "").split(",").includes("v9rmvd")) {
-        throw new Error("Unexpected NotebookLM response URL.");
+          rpcIds.length !== 1 || !PASSIVE_RPC_IDS.has(rpcIds[0])) {
+        throw new Error("Unexpected NotebookLM response URL or RPC.");
       }
+      const rpcId = rpcIds[0];
       const sourcePath = url.searchParams.get("source-path") || "";
       const match = sourcePath.match(/\/artifact\/([a-f0-9-]{36})/i);
       const requestedId = match ? match[1] : "";
-      const result = window.HABRpcParser.parseResponse(raw, requestedId, { strictRecords });
+      const result = window.HABRpcParser.parseResponse(raw, requestedId, { strictRecords, rpcId });
       if (!result || !Array.isArray(result.cards)) throw new Error("Parser returned an invalid card dataset.");
       if (requestedId && result.artifactId && requestedId !== result.artifactId) {
         throw new Error("Artifact ID mismatch.");
@@ -118,9 +122,10 @@ const clean = value => String(value || "").replace(/\s+/g, " ").trim();
     const data = event.data;
     if (!data || data.source !== "NOTEBOOK_TO_ANKI_BRIDGE" ||
         data.type !== "NOTEBOOK_RPC_RESPONSE" ||
-        !["v9rmvd"].includes(data.rpcId) ||
+        !PASSIVE_RPC_IDS.has(data.rpcId) ||
         typeof data.responseText !== "string") return;
-    if (data.requestMeta && typeof data.requestMeta === "object" &&
+    if (GRAB_RPC_IDS.has(data.rpcId) &&
+        data.requestMeta && typeof data.requestMeta === "object" &&
         data.requestMeta.url === data.requestUrl &&
         data.requestMeta.method === "POST" &&
         typeof data.requestMeta.body === "string") {
