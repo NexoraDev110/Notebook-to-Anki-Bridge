@@ -119,7 +119,7 @@
         continue;
       }
 
-      const key = front.text + "\\u0000" + back.text;
+      const key = front.text + "\u0000" + back.text;
       if (seen.has(key)) {
         duplicateCount++;
         continue;
@@ -388,7 +388,7 @@
     const unique = [];
     const keys = new Set();
     for (const card of allCards) {
-      const key = card.front + "\\u0000" + card.back;
+      const key = card.front + "\u0000" + card.back;
       if (!keys.has(key)) { keys.add(key); unique.push(card); }
       else duplicateCount++;
     }
