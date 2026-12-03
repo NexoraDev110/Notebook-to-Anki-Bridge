@@ -89,20 +89,38 @@
     const found = [];
     const seen = new Set();
     let rawCardRecords = 0;
+    let sourceCardRecords = 0;
     let duplicateCount = 0;
     let invalidCount = 0;
 
-    // Each latestCompletion entry wraps its actual Front/Back fields in a
-    // "card" property. Parse at that record boundary so nested fields are
-    // never counted as separate cards.
-    const records = [];
-    walk(cardsNode, node => {
-      if (Array.isArray(node) && directValue(node, "card") !== undefined) {
-        records.push(node);
-      }
-    });
+    // The observed NotebookLM schema wraps the record list at [5][0].
+    // Recognizing that exact list also lets a valid empty dataset be
+    // distinguished from a response that simply lacks card data.
+    let recordsNode = null;
+    if (Array.isArray(cardsNode) && Array.isArray(cardsNode[5]) &&
+        cardsNode[5].length === 1 && Array.isArray(cardsNode[5][0])) {
+      recordsNode = cardsNode[5][0];
+    }
+
+    let records;
+    if (recordsNode) {
+      records = recordsNode;
+      sourceCardRecords = records.length;
+    } else {
+      records = [];
+      walk(cardsNode, node => {
+        if (Array.isArray(node) && directValue(node, "card") !== undefined) {
+          records.push(node);
+        }
+      });
+      sourceCardRecords = records.length;
+    }
 
     for (const record of records) {
+      if (directValue(record, "card") === undefined) {
+        invalidCount++;
+        continue;
+      }
       rawCardRecords++;
       const cardNode = directValue(record, "card");
       const frontNode = deepValue(cardNode, "f");
@@ -119,7 +137,7 @@
         continue;
       }
 
-      const key = front.text + "\u0000" + back.text;
+      const key = front.text + "\\u0000" + back.text;
       if (seen.has(key)) {
         duplicateCount++;
         continue;
@@ -133,7 +151,7 @@
       });
     }
 
-    return { cards: found, rawCardRecords, duplicateCount, invalidCount };
+    return { cards: found, rawCardRecords, sourceCardRecords, duplicateCount, invalidCount };
   }
 
   function collectOrderIndices(orderNode) {
@@ -364,8 +382,8 @@
         throw new Error("latestCompletion.cards is not a valid array.");
       }
       foundCardsArray = true;
-      sourceCardRecords += cardsNode.length;
       const extracted = extractCardsArray(cardsNode);
+      sourceCardRecords += extracted.sourceCardRecords;
       allCards.push(...extracted.cards);
       rawCardRecords += extracted.rawCardRecords;
       invalidCardRecords += extracted.invalidCount;
