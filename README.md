@@ -96,7 +96,7 @@ The repository contains a Firefox build at its root. A separate Chrome build is 
 To build a Firefox-only AMO package on Windows PowerShell:
 
 ```powershell
-.\\scripts\\package-firefox.ps1
+.\scripts\package-firefox.ps1
 ```
 
 The script creates a Firefox-only ZIP in `dist/`, with `manifest.json` at the archive root. Inspect and test the generated package before submitting it to AMO. Do not upload GitHub's automatically generated source ZIP as the AMO package.
