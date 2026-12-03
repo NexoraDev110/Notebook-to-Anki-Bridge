@@ -1,114 +1,112 @@
 # Notebook to Anki Bridge
 
-A cross-browser browser extension that captures structured flashcards from supported Google Notebook pages and exports them to Anki.
+**Move flashcards from supported Google NotebookLM flashcard views into Anki.**
 
-## Current builds
+Notebook to Anki Bridge is a free, open-source Firefox extension for students and lifelong learners who use Google NotebookLM to create flashcards and Anki to review them with spaced repetition.
 
-- **Firefox:** 0.3.7 (Firefox-specific build at the repository root; Firefox 128 or later).
-- **Chrome:** 0.3.7 (Chrome-specific build in the `chrome/` directory; Chrome 111 or later).
+It captures structured flashcards from supported Notebook pages, lets you review the cards, and exports them to Anki or to CSV/TSV.
 
-## Branding
+[Install from Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/notebook-to-anki-bridge/) · [Report a bug](https://github.com/NexoraDev110/Notebook-to-Anki-Bridge/issues/new) · [Read the privacy policy](PRIVACY.md)
 
-Version 0.3.7 adds a professional logo across both browser builds. Icon assets (`icons/logo-{16,32,48,96,128}.png`) are included in the Firefox build at the repository root and in the Chrome build under `chrome/icons/`. The same design is used for both browsers. No text, letters, or product name are included in the icon.
+> Independent community project. Not affiliated with or endorsed by Google or Anki.
 
-The Firefox and Chrome manifests are intentionally separate. Do not load the repository root as the Chrome extension, and do not use the repository's full source ZIP as a Firefox AMO upload package.
+## Why use it?
 
-## Supported source
+NotebookLM can generate useful flashcards, while Anki is built for long-term spaced-repetition study. Moving cards between the two should not mean copying every question and answer by hand.
 
-The extractor supports the observed Google Notebook flashcard response in both fullscreen artifact pages and the embedded/right-side flashcard panel.
+With Notebook to Anki Bridge you can:
 
-- Host: `https://notebook.google.com`
-- Endpoint: `/_/LabsTailwindUi/data/batchexecute`
-- Flashcard RPC: `v9rmvd`
+- Capture structured flashcards from supported fullscreen and embedded/right-side flashcard views.
+- Preview captured cards before exporting.
+- Send cards directly to an existing Anki deck through AnkiConnect.
+- Export cards as CSV or TSV.
+- Search your Anki deck list and preserve your existing deck hierarchy.
+- Detect and skip duplicate or incomplete cards.
+- Convert NotebookLM dollar-delimited LaTeX formulas to Anki-compatible MathJax delimiters during export.
 
-The request's `source-path` differs by view:
+## Requirements
 
-- Fullscreen artifact: `/notebook/<notebook-uuid>/artifact/<artifact-uuid>`
-- Embedded/right-side panel: `/notebook/<notebook-uuid>`
+- Desktop Firefox 128 or later.
+- A supported Google Notebook page containing generated flashcards.
+- AnkiConnect running locally if you want to send cards directly to Anki. CSV/TSV export does not require AnkiConnect.
 
-Both views return HTML containing a `data-app-data` attribute. Its decoded data includes a `flashcards` array with Front (`f`) and Back (`b`) content blocks. The parser extracts text blocks and represents image blocks using available alt text/placeholders.
+## Install
 
-Other observed RPCs such as `Fxmvse` and `ulBSjf` provide UI/state information in the investigated flows; they are not treated as the structured flashcard payload.
+### Recommended: Firefox Add-ons
 
-This does not imply compatibility with every product or website called NotebookLM/Notebook. Google may change these undocumented RPC formats without notice.
+Install the extension from the [official Firefox Add-ons listing](https://addons.mozilla.org/en-US/firefox/addon/notebook-to-anki-bridge/).
 
-## How extraction works
+The AMO listing is the recommended installation and update channel. The source repository may contain changes newer than the currently approved AMO release.
 
-- A browser MAIN-world content script observes Fetch/XHR responses for the exact batchexecute endpoint and the allowlisted `v9rmvd` RPC.
-- It accepts only the expected Notebook source-path patterns for fullscreen and embedded views.
-- It relays the matching response body and request URL to the isolated extension content script.
-- It does not read or relay request headers, cookies, authorization values, or request bodies.
-- The parser unwraps nested JSON and extracts text blocks from flashcard Front and Back fields.
-- Duplicate and incomplete cards are excluded.
-- Image blocks are represented by their alt text; image files are not downloaded or embedded.
+### Temporary installation for development
 
-## Install on Firefox
+1. Download or clone this repository.
+2. Open `about:debugging#/runtime/this-firefox` in Firefox.
+3. Select **This Firefox** → **Load Temporary Add-on**.
+4. Choose the root `manifest.json`.
+5. Open or reload a supported Google Notebook page containing flashcards.
+6. Open the **NAB** panel, preview the captured cards, then export them or send them to Anki.
 
-For temporary local testing:
+Temporary add-ons are removed when Firefox is fully closed.
 
-1. Extract the repository.
-2. Open `about:debugging#/runtime/this-firefox`.
-3. Select **Load Temporary Add-on** and choose the root `manifest.json`.
-4. Open or reload a supported Google Notebook page with flashcards.
-5. Open the floating **NAB** panel.
-6. Select an existing Anki deck, then export CSV/TSV or send the captured cards to Anki.
+## Send cards to Anki
 
-Firefox 128 or later is required for MAIN-world content scripts.
+1. Install [Anki](https://apps.ankiweb.net/).
+2. Install [AnkiConnect](https://ankiweb.net/shared/info/2055492159) in Anki.
+3. Keep Anki running.
+4. Open a supported Notebook flashcard page.
+5. Open the NAB panel and choose an existing destination deck.
+6. Preview the cards and select the Anki import action.
 
-### Build a Firefox AMO package
+The extension uses AnkiConnect at `http://127.0.0.1:8765` (or `localhost:8765`). It does not create decks automatically or overwrite existing notes. Notes are added using Anki's Basic note type with Front and Back fields.
 
-Do not upload GitHub's automatically generated repository ZIP to AMO. It contains a parent directory and the Chrome build.
+## Compatibility and limitations
 
-On Windows PowerShell, run:
-
-```powershell
-.\scripts\package-firefox.ps1
-```
-
-The script creates a Firefox-only ZIP in `dist/`, with `manifest.json` directly at the archive root. Inspect and test the generated package before submitting it to AMO.
-
-## Install on Chrome
-
-1. Download and extract the repository.
-2. Open `chrome://extensions`.
-3. Enable **Developer mode**.
-4. Select **Load unpacked** and choose the repository's `chrome` folder (not the repository root).
-5. Open or reload a supported Google Notebook page with flashcards.
-6. Open the floating **NAB** panel, select an existing Anki deck, then export CSV/TSV or send the captured cards to Anki.
-
-Chrome 111 or later is required for MAIN-world content scripts. The Chrome build uses a Manifest V3 service worker and the Chrome Extensions API.
-
-### Build a Chrome ZIP package
-
-On Windows PowerShell, run:
-
-```powershell
-.\scripts\package-chrome.ps1
-```
-
-The script creates a Chrome-only ZIP in `dist/`, with the contents of the `chrome/` build at the archive root and `manifest.json` directly at the ZIP root. Inspect and test the generated package before distribution.
-
-## AnkiConnect
-
-AnkiConnect is optional. Install it in Anki and keep Anki running. The extension communicates with the local AnkiConnect service at `http://127.0.0.1:8765`.
-
-- The destination must be selected from the existing deck list returned by AnkiConnect.
-- The deck picker includes a case-insensitive search field that filters the loaded deck list.
-- The selected deck is retained while filtering, even when it does not match the current search.
-- The selected deck is revalidated before import.
-- Notes use the Anki `Basic` note type with `Front` and `Back` fields.
-- Existing/non-addable notes and repeated Front fields in the current batch are skipped.
-- The extension does not overwrite existing notes or create decks automatically.
+- The extractor currently supports the observed structured flashcard response in fullscreen artifact pages and embedded/right-side flashcard panels.
+- It relies on an undocumented Google Notebook RPC format. Google may change that format without notice, which can temporarily break capture until the extension is updated.
+- Compatibility with every account, locale, notebook, or future version of Google's interface is not guaranteed.
+- Image blocks are represented using available alt text or placeholders. Image files are not downloaded or embedded in Anki.
+- Direct Anki import requires AnkiConnect. CSV/TSV export is available without it.
 
 ## Privacy
 
-See [PRIVACY.md](PRIVACY.md). Matching flashcard RPC responses are processed locally in the browser. The extension does not send Notebook content to a developer-operated server. Anki imports occur only after the user explicitly clicks the import action and are sent to the user's local AnkiConnect service.
+Flashcard content is processed locally in your browser. The extension does not send captured Notebook content to a developer-operated server and does not include analytics or advertising trackers.
 
-## Known limitations
+Anki imports happen only when you explicitly choose the import action, and are sent to your own local AnkiConnect service. See [PRIVACY.md](PRIVACY.md) for details.
 
-- The extractor depends on private/undocumented Google Notebook RPC schemas and may need updates if Google changes them.
-- Fullscreen and embedded/right-side capture have both been confirmed in user browser testing, but compatibility across all notebooks, accounts, locales, and future Google UI versions is not guaranteed.
-- Image binary retrieval and embedding are not implemented; available image alt text/placeholders are retained.
-- AnkiConnect must be installed and running locally for direct Anki import.
-- Temporary Firefox add-ons are removed when Firefox is fully closed. AMO distribution is the normal installation path once the listing is published.
-- Packaged Firefox and Chrome release ZIPs must be built and smoke-tested separately; a successful unpacked development test is not a substitute for package validation.
+## Open source and contributions
+
+This project is released under the [MIT License](LICENSE).
+
+Bug reports, reproducible examples, documentation improvements, and code contributions are welcome. Before opening a pull request, please read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+When reporting a capture problem, include:
+- Firefox version and operating system.
+- Whether the flashcards were open in fullscreen or the embedded/right-side panel.
+- The extension version.
+- The steps needed to reproduce the problem.
+- Relevant console errors, with personal or sensitive content removed.
+
+Please do not post private Notebook content, authentication data, cookies, or personal information in public issues.
+
+## Development
+
+The repository contains a Firefox build at its root. A separate Chrome build is maintained under `chrome/`, but Firefox is the primary distribution target.
+
+To build a Firefox-only AMO package on Windows PowerShell:
+
+```powershell
+.\\scripts\\package-firefox.ps1
+```
+
+The script creates a Firefox-only ZIP in `dist/`, with `manifest.json` at the archive root. Inspect and test the generated package before submitting it to AMO. Do not upload GitHub's automatically generated source ZIP as the AMO package.
+
+The extractor currently observes the `v9rmvd` flashcard RPC response from `https://notebook.google.com/_/LabsTailwindUi/data/batchexecute`. This implementation detail is undocumented and may change.
+
+## Project links
+
+- [Source code](https://github.com/NexoraDev110/Notebook-to-Anki-Bridge)
+- [Firefox Add-ons listing](https://addons.mozilla.org/en-US/firefox/addon/notebook-to-anki-bridge/)
+- [Issues and feature requests](https://github.com/NexoraDev110/Notebook-to-Anki-Bridge/issues)
+- [Privacy policy](PRIVACY.md)
+- [MIT License](LICENSE)
