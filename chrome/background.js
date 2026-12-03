@@ -73,7 +73,7 @@ function hasArtifactReference(body, sourcePath) {
     const payload = form.get("f.req") || "";
     const ids = payload.match(UUID_PATTERN) || [];
     if (!ids.length) return false;
-    const artifactMatch = sourcePath.match(/\\/artifact\\/([a-f0-9-]{36})$/i);
+    const artifactMatch = sourcePath.match(/\/artifact\/([a-f0-9-]{36})$/i);
     return !artifactMatch || ids.some(id => id.toLowerCase() === artifactMatch[1].toLowerCase());
   } catch (_) {
     return false;
